@@ -1,0 +1,34 @@
+﻿# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Node
+node_modules/
+.next/
+dist/
+build/
+
+# Environment variables
+.env
+.env.*
+
+# YOLO / ML models
+*.pt
+*.pth
+*.onnx
+
+# Large videos
+static/*.mp4
+static/*.mov
+static/*.avi
+static/*.mkv
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db

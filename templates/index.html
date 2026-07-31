@@ -1,0 +1,1350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pause & Shop</title>
+
+    <style>
+        :root {
+            --bg: #eef6fb;
+            --panel-bg: #ffffff;
+            --panel-border: rgba(11,40,80,0.04);
+            --text: #0b1724;
+            --muted: #4b6478;
+            --accent: #3b82f6;
+            --card-bg: #ffffff;
+            --card-border: rgba(11,40,80,0.03);
+            --icon-bg: #f1f5f9;
+        }
+
+        [data-theme="dark"] {
+            --bg: #0b1020;
+            --panel-bg: rgba(10,16,28,0.96);
+            --panel-border: rgba(255,255,255,0.04);
+            --text: #e6eef8;
+            --muted: #9fb8d9;
+            --accent: #7c3aed;
+            --card-bg: rgba(255,255,255,0.02);
+            --card-border: rgba(255,255,255,0.02);
+            --icon-bg: rgba(255,255,255,0.02);
+        }
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: "Segoe UI", Arial, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            overflow: hidden;
+        }
+
+        /* ===== APP LAYOUT ===== */
+        .app {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background: linear-gradient(180deg, var(--bg), var(--bg));
+        }
+
+        /* ===== VIDEO AREA ===== */
+        #videoContainer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            transition: all 0.45s ease;
+            background: #0f1724; /* keep video area dark for contrast */
+            overflow: hidden;
+        }
+
+        /* When paused -> shrink to left half */
+        #videoContainer.shrink {
+            width: 50%;
+            height: 100%;
+        }
+
+        .video-selector-bar {
+            position: absolute;
+            top: 14px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 20;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 14px;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.94);
+            border: 1px solid rgba(11, 40, 80, 0.08);
+            box-shadow: 0 8px 24px rgba(11, 40, 80, 0.12);
+            backdrop-filter: blur(8px);
+            max-width: calc(100% - 24px);
+            flex-wrap: wrap;
+        }
+
+        [data-theme="dark"] .video-selector-bar {
+            background: rgba(10, 16, 28, 0.92);
+            border-color: rgba(255, 255, 255, 0.08);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+        }
+
+        .video-selector-label {
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--text);
+            white-space: nowrap;
+        }
+
+        .video-options-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+            max-width: min(720px, calc(100vw - 280px));
+        }
+
+        .video-option-button {
+            padding: 8px 10px;
+            border-radius: 999px;
+            border: 1px solid rgba(11, 40, 80, 0.08);
+            background: var(--panel-bg);
+            color: var(--text);
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: transform 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
+            white-space: nowrap;
+        }
+
+        .video-option-button:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 6px 14px rgba(11, 40, 80, 0.12);
+        }
+
+        .video-option-button.active {
+            background: linear-gradient(90deg, #2563eb, #3b82f6);
+            color: white;
+            border-color: transparent;
+        }
+
+        .selected-video-label {
+            font-size: 12px;
+            color: var(--muted);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 220px;
+        }
+
+        #videoPlayer {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            background: black;
+            display: block;
+        }
+
+        /* Bounding box overlay */
+        #overlayCanvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;   
+            z-index: 10;
+
+            cursor: pointer;
+        }
+
+        /* ===== RIGHT SLIDER PANEL ===== */
+        #productPanel {
+            position: absolute;
+            top: 0;
+            right: 0;
+            width: 50%;
+            height: 100%;
+            background: var(--panel-bg);
+            border-left: 1px solid var(--panel-border);
+            box-shadow: -8px 0 40px rgba(11,40,80,0.06);
+            transform: translateX(100%);
+            transition: transform 0.4s cubic-bezier(.2,.9,.28,1), box-shadow 0.3s ease;
+            display: flex;
+            flex-direction: column;
+            backdrop-filter: blur(4px) saturate(120%);
+        }
+
+        #productPanel.show {
+            transform: translateX(0);
+            box-shadow: -6px 0 40px rgba(2,6,23,0.35);
+        }
+
+        /* ===== PANEL HEADER ===== */
+        .panel-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 22px 26px 18px;
+            border-bottom: 1px solid rgba(0,0,0,0.04);
+            background: linear-gradient(180deg, rgba(255,255,255,0.00), rgba(255,255,255,0));
+            gap: 12px;
+        }
+
+        .panel-header h2 {
+            margin: 0;
+            font-size: 22px;
+            font-weight: 700;
+            letter-spacing: 0.2px;
+            color: var(--text);
+        }
+
+        .panel-subtitle {
+            font-size: 13px;
+            color: var(--muted);
+            margin-top: 4px;
+            opacity: 0.95;
+            font-weight: 500;
+        }
+
+        .badge {
+            padding: 8px 12px;
+            border-radius: 999px;
+            background: linear-gradient(90deg, rgba(59,130,246,0.10), rgba(96,165,250,0.06));
+            color: var(--text);
+            font-size: 12px;
+            font-weight: 600;
+            border: 1px solid var(--panel-border);
+        }
+
+        .theme-toggle {
+            appearance: none;
+            border: 1px solid var(--panel-border);
+            background: transparent;
+            padding: 0;
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--text);
+            transition: background 0.12s ease, transform 0.12s ease;
+            line-height: 1;
+        }
+
+        .theme-toggle:hover { transform: translateY(-2px); background: rgba(11,40,80,0.03); }
+
+        /* ===== STATE AREA ===== */
+        .panel-body {
+            flex: 1;
+            overflow-y: auto;
+            padding: 22px 26px 28px;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .empty-state,
+        .loading-state {
+            height: calc(100% - 10px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            color: var(--muted);
+            padding: 28px;
+            border-radius: 12px;
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+        }
+
+        .empty-state strong,
+        .loading-state strong {
+            display: block;
+            font-size: 18px;
+            color: var(--text);
+            margin-bottom: 8px;
+        }
+
+        /* ===== PRODUCT GRID ===== */
+        .products-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 14px;
+        }
+
+        .product {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            background: linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.00));
+            border: 1px solid rgba(255,255,255,0.02);
+            border-radius: 12px;
+            padding: 12px;
+            transition: box-shadow 0.18s ease, transform 0.18s ease;
+        }
+
+        .product:hover { transform: translateY(-3px); box-shadow: 0 10px 26px rgba(2,6,23,0.45); }
+
+        .product img {
+            width: 120px;
+            height: 120px;
+            object-fit: cover;
+            border-radius: 8px;
+            background: var(--icon-bg);
+            flex: 0 0 120px;
+        }
+
+        .product h3 {
+            margin: 0 0 6px 0;
+            font-size: 16px;
+            line-height: 1.2;
+            color: var(--text);
+        }
+
+        .product-meta {
+            font-size: 13px;
+            color: var(--muted);
+            margin-bottom: 6px;
+        }
+
+        .platform-links {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            flex-wrap: wrap;
+            margin-top: 8px;
+        }
+
+        .platform-icon {
+            width: 48px;
+            height: 48px;
+            border-radius: 10px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            background: #ffffff;
+            border: 1px solid rgba(11, 40, 80, 0.08);
+            cursor: pointer;
+            transition: transform 0.12s ease, box-shadow 0.12s ease;
+            overflow: hidden;
+            box-sizing: border-box;
+            padding: 8px;
+            text-decoration: none;
+        }
+
+        [data-theme="dark"] .platform-icon {
+            background: rgba(255, 255, 255, 0.96);
+            border-color: rgba(255, 255, 255, 0.12);
+        }
+
+        .platform-icon img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+        }
+
+        .platform-icon:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 18px rgba(11, 40, 80, 0.15);
+        }
+
+        /* ===== CATEGORIES / ACCORDION ===== */
+        .category {
+            margin-bottom: 14px;
+            border-radius: 10px;
+            overflow: hidden;
+            border: 1px solid var(--card-border);
+            background: var(--card-bg);
+            box-shadow: 0 6px 18px rgba(11,40,80,0.03);
+        }
+
+        .category-header {
+            width: 100%;
+            text-align: left;
+            padding: 14px 16px;
+            background: transparent;
+            color: var(--text);
+            font-weight: 700;
+            font-size: 15px;
+            border: none;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            cursor: pointer;
+            gap: 12px;
+        }
+
+        .category-body {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.36s cubic-bezier(.2,.8,.2,1), padding 0.25s ease;
+            padding: 0 16px;
+            background: linear-gradient(180deg, rgba(255,255,255,0.003), rgba(255,255,255,0.001));
+        }
+
+        .category-body.open {
+            padding: 12px 16px 18px 16px;
+        }
+
+        .link-btn {
+            padding: 8px 10px;
+            border-radius: 10px;
+            border: 1px solid rgba(255,255,255,0.05);
+            background: rgba(255,255,255,0.02);
+            color: #dbeafe;
+            font-weight: 600;
+            text-decoration: none;
+            font-size: 13px;
+        }
+
+        .buy-btn {
+            display: inline-block;
+            width: 100%;
+            text-align: center;
+            padding: 10px 12px;
+            border-radius: 12px;
+            text-decoration: none;
+            font-weight: 600;
+            color: white;
+            background: linear-gradient(90deg, #2563eb, #7c3aed);
+            transition: opacity 0.2s ease;
+        }
+
+        .buy-btn:hover {
+            opacity: 0.92;
+        }
+
+        /* ===== TOP LEFT TITLE ===== */
+        .floating-header {
+            position: absolute;
+            top: 18px;
+            left: 20px;
+            z-index: 10;
+            background: rgba(255,255,255,0.9);
+            border: 1px solid rgba(11,40,80,0.04);
+            padding: 10px 14px;
+            border-radius: 12px;
+            backdrop-filter: blur(6px);
+            box-shadow: 0 6px 18px rgba(11,40,80,0.06);
+        }
+
+        .floating-header h1 {
+            margin: 0;
+            font-size: 20px;
+            color: #0b1724;
+        }
+
+        .floating-header p {
+            margin: 3px 0 0;
+            font-size: 12px;
+            color: #4b6478;
+        }
+
+        /* Small helper label */
+        .helper-chip {
+            margin-top: 12px;
+            display: inline-block;
+            padding: 8px 12px;
+            border-radius: 999px;
+            background: rgba(59,130,246,0.07);
+            color: #0b2a4a;
+            font-size: 12px;
+            font-weight: 600;
+            border: 1px solid rgba(11,40,80,0.03);
+        }
+
+        .selection-screen {
+            position: absolute;
+            inset: 0;
+            z-index: 5;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+            padding: 92px 24px 32px;
+            overflow-y: auto;
+            background: linear-gradient(135deg, rgba(7, 15, 32, 0.97), rgba(15, 23, 42, 0.95));
+            color: #f8fafc;
+        }
+
+        .selection-head {
+            display: flex;
+            align-items: flex-end;
+            justify-content: space-between;
+            gap: 16px;
+            flex-wrap: wrap;
+            max-width: 1120px;
+            margin: 0 auto;
+            width: 100%;
+        }
+
+        .selection-eyebrow {
+            margin: 0 0 8px;
+            text-transform: uppercase;
+            letter-spacing: 0.24em;
+            font-size: 12px;
+            font-weight: 700;
+            color: #93c5fd;
+        }
+
+        .selection-head h2 {
+            margin: 0;
+            font-size: clamp(24px, 3vw, 36px);
+            line-height: 1.1;
+        }
+
+        .selection-head p {
+            margin: 8px 0 0;
+            color: rgba(248, 250, 252, 0.78);
+            max-width: 640px;
+            font-size: 15px;
+        }
+
+        .selection-hint {
+            padding: 10px 14px;
+            border-radius: 999px;
+            background: rgba(255,255,255,0.08);
+            border: 1px solid rgba(255,255,255,0.12);
+            color: #e2e8f0;
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        .video-card-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 18px;
+            max-width: 1120px;
+            width: 100%;
+            margin: 0 auto;
+        }
+
+        .video-card {
+            background: rgba(255,255,255,0.06);
+            border: 1px solid rgba(255,255,255,0.12);
+            border-radius: 18px;
+            padding: 16px;
+            cursor: pointer;
+            transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+            box-shadow: 0 16px 40px rgba(2, 6, 23, 0.24);
+        }
+
+        .video-card:hover {
+            transform: translateY(-3px);
+            border-color: rgba(147, 197, 253, 0.8);
+            box-shadow: 0 20px 46px rgba(2, 6, 23, 0.32);
+        }
+
+        .video-card-thumb {
+            position: relative;
+            height: 148px;
+            border-radius: 14px;
+            background: linear-gradient(135deg, rgba(59,130,246,0.18), rgba(14,116,144,0.3));
+            margin-bottom: 14px;
+            overflow: hidden;
+        }
+
+        .video-card-thumb-image {
+            width: 100%;
+            height: 100%;
+            display: block;
+            object-fit: cover;
+            transition: transform 0.35s ease;
+        }
+
+        .video-card:hover .video-card-thumb-image {
+            transform: scale(1.04);
+        }
+
+        .video-card-thumb::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(180deg, rgba(2, 6, 23, 0.04), rgba(2, 6, 23, 0.5));
+            pointer-events: none;
+        }
+
+        .video-card-play {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            z-index: 1;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 48px;
+            height: 48px;
+            border-radius: 999px;
+            transform: translate(-50%, -50%);
+            background: rgba(248, 250, 252, 0.92);
+            color: #0f172a;
+            font-size: 0;
+            box-shadow: 0 8px 20px rgba(2, 6, 23, 0.28);
+        }
+
+        .video-card-play::before {
+            content: "";
+            margin-left: 4px;
+            border-top: 8px solid transparent;
+            border-bottom: 8px solid transparent;
+            border-left: 11px solid currentColor;
+        }
+
+        .video-card-title {
+            font-size: 17px;
+            font-weight: 700;
+            color: #f8fafc;
+            margin-bottom: 6px;
+        }
+
+        .video-card-meta {
+            font-size: 13px;
+            color: rgba(248, 250, 252, 0.72);
+        }
+
+        .nav-hint-popup {
+            position: fixed;
+            left: 50%;
+            top: 24px;
+            transform: translateX(-50%);
+            z-index: 25;
+            max-width: min(92vw, 460px);
+            width: 100%;
+            background: rgba(15, 23, 42, 0.96);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 22px;
+            box-shadow: 0 24px 70px rgba(0,0,0,0.30);
+            padding: 18px 20px;
+            color: #f8fafc;
+            backdrop-filter: blur(18px);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.24s ease, transform 0.24s ease;
+        }
+
+        .nav-hint-popup.show {
+            opacity: 1;
+            pointer-events: auto;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        .nav-hint-content {
+            display: grid;
+            gap: 10px;
+        }
+
+        .nav-hint-content strong {
+            display: block;
+            font-size: 16px;
+            line-height: 1.3;
+        }
+
+        .nav-hint-content p {
+            margin: 0;
+            color: rgba(248,250,252,0.82);
+            font-size: 14px;
+            line-height: 1.6;
+        }
+
+        .nav-hint-close {
+            justify-self: end;
+            border: 1px solid rgba(255,255,255,0.18);
+            background: rgba(255,255,255,0.08);
+            color: #f8fafc;
+            padding: 8px 12px;
+            border-radius: 999px;
+            cursor: pointer;
+            font-weight: 700;
+            transition: background 0.2s ease;
+        }
+
+        .nav-hint-close:hover {
+            background: rgba(255,255,255,0.16);
+        }
+
+        /* Custom scrollbar for panel */
+        #productPanel .panel-body::-webkit-scrollbar { width: 10px; }
+        #productPanel .panel-body::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.04); border-radius: 10px; }
+        #productPanel .panel-body::-webkit-scrollbar-track { background: transparent; }
+
+        @media (max-width: 900px) {
+            #videoContainer.shrink {
+                width: 45%;
+            }
+
+            #productPanel {
+                width: 55%;
+            }
+        }
+
+        .hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+    <div class="app">
+        <div class="floating-header">
+            <h1>Pause & Shop</h1>
+            <p>Pause the video, click the highlighted object, and shop instantly.</p>
+        </div>
+
+        <section id="videoSelectionScreen" class="selection-screen">
+            <div class="selection-head">
+                <div>
+                    <p class="selection-eyebrow">Video lobby</p>
+                    <h2>Choose a video to start shopping</h2>
+                    <p>Open the app, browse the available videos, and select one to begin the pause-and-shop experience.</p>
+                </div>
+                <div class="selection-hint">Use the browser back arrow anytime to return to this lobby.</div>
+            </div>
+            <div class="video-card-grid" id="videoCardGrid">
+                    {% if videos %}
+                    {% for video in videos %}
+                    <div class="video-card" data-video="{{ video.filename }}" data-label="{{ video.label }}">
+                        <div class="video-card-thumb">
+                            {% if video.thumbnail %}
+                            <img class="video-card-thumb-image" src="{{ url_for('thumbnails', filename=video.thumbnail) }}" alt="{{ video.label }} video preview" loading="lazy">
+                            {% endif %}
+                            <span class="video-card-play" aria-label="Play {{ video.label }}"></span>
+                        </div>
+                        <div class="video-card-body">
+                            <div class="video-card-title">{{ video.label }}</div>
+                            <div class="video-card-meta">{{ video.filename }}</div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <div class="video-card">
+                        <div class="video-card-title">No videos found</div>
+                        <div class="video-card-meta">Place video files in the static folder and refresh.</div>
+                    </div>
+                {% endif %}
+            </div>
+        </section>
+
+        <div id="videoContainer" class="hidden">
+            <video id="videoPlayer" controls>
+                <source src="{{ url_for('static', filename=default_video) }}" type="video/mp4">
+                Your browser does not support the video tag.
+            </video>
+
+            <!-- Transparent overlay for clickable bounding boxes -->
+            <canvas id="overlayCanvas"></canvas>
+        </div>
+
+        <!-- Right side product panel -->
+        <aside id="productPanel">
+            <div class="panel-header">
+                <div>
+                    <h2>Detected Products</h2>
+                    <div class="panel-subtitle">Expand a category to view Gemini-detected products and shop</div>
+                </div>
+                <div style="display:flex; gap:10px; align-items:center;">
+                    <button id="themeToggle" class="theme-toggle" aria-label="Toggle theme">🌞</button>
+                    <div class="badge" id="selectionBadge">Waiting for selection</div>
+                </div>
+            </div>
+
+            <div class="panel-body" id="panelBody">
+                <div class="empty-state" id="emptyState">
+                    <div>
+                        <strong>No product selected yet</strong>
+                        Pause the video and expand a category to view Gemini product matches.
+                        <div class="helper-chip">Tip: Categories use Gemini visual search, not raw object labels</div>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Hidden frame capture canvas -->
+        <canvas id="captureCanvas" style="display:none;"></canvas>
+        <div id="browserNavHint" class="nav-hint-popup hidden">
+            <div class="nav-hint-content">
+                <strong>Return to the lobby with your browser back arrow</strong>
+                <p>When you want to change videos, use the browser's back button instead of an in-app navigation control.</p>
+                <button id="dismissNavHint" class="nav-hint-close" type="button">Got it</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+
+        let detectionTimeout = null;
+
+
+
+        const video = document.getElementById('videoPlayer');
+        const captureCanvas = document.getElementById('captureCanvas');
+        const captureCtx = captureCanvas.getContext('2d');
+
+        const overlayCanvas = document.getElementById('overlayCanvas');
+        const overlayCtx = overlayCanvas.getContext('2d');
+
+        const selectionScreen = document.getElementById('videoSelectionScreen');
+        const videoContainer = document.getElementById('videoContainer');
+        const productPanel = document.getElementById('productPanel');
+        const panelBody = document.getElementById('panelBody');
+        const selectionBadge = document.getElementById('selectionBadge');
+        const videoCardGrid = document.getElementById('videoCardGrid');
+        const browserNavHint = document.getElementById('browserNavHint');
+        const dismissNavHint = document.getElementById('dismissNavHint');
+
+        const OFFSETS = [-1, 0, 1];
+        let wasPlaying = false;
+        let lastDetectionContext = null;
+
+        const PLATFORM_LOGOS = {
+            amazon: "/static/amazon_logo.jpg",
+            flipkart: "/static/flipkart_logo.png",
+            ebay: "/static/ebay_logo.png",
+        };
+
+        // Store currently displayed objects for click detection
+        let currentObjects = [];
+        let SOURCE_FRAME_WIDTH = 640;
+        let SOURCE_FRAME_HEIGHT = 360;
+
+        function setLoadingState(message = "Running Gemini visual search...") {
+            panelBody.innerHTML = `
+                <div class="loading-state">
+                    <div>
+                        <strong>${message}</strong>
+                        Detecting products and grouping them into categories.
+                    </div>
+                </div>
+            `;
+        }
+
+        function setEmptyState() {
+            panelBody.innerHTML = `
+                <div class="empty-state">
+                    <div>
+                        <strong>No product selected yet</strong>
+                        Pause the video and expand a category to view Gemini product matches.
+                        <div class="helper-chip">Tip: Categories use Gemini visual search, not raw object labels</div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function resizeOverlayCanvas() {
+            const rect = video.getBoundingClientRect();
+            overlayCanvas.width = rect.width;
+            overlayCanvas.height = rect.height;
+            overlayCanvas.style.width = rect.width + "px";
+            overlayCanvas.style.height = rect.height + "px";
+            overlayCanvas.style.left = (rect.left - videoContainer.getBoundingClientRect().left) + "px";
+            overlayCanvas.style.top = (rect.top - videoContainer.getBoundingClientRect().top) + "px";
+
+            redrawOverlay();
+        }
+
+        function clearOverlay() {
+            overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+            currentObjects = [];
+        }
+
+        function redrawOverlay() {
+            overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+
+            if (!currentObjects.length) return;
+
+            const scaleX = overlayCanvas.width / SOURCE_FRAME_WIDTH;
+            const scaleY = overlayCanvas.height / SOURCE_FRAME_HEIGHT;
+
+            currentObjects.forEach((obj, index) => {
+                const [x1, y1, x2, y2] = obj.box;
+
+                const dx = x1 * scaleX;
+                const dy = y1 * scaleY;
+                const dw = (x2 - x1) * scaleX;
+                const dh = (y2 - y1) * scaleY;
+
+                // Box
+                overlayCtx.strokeStyle = "#22c55e";
+                overlayCtx.lineWidth = 3;
+                overlayCtx.strokeRect(dx, dy, dw, dh);
+
+                // Label background
+                const label = obj.label || "object";
+                overlayCtx.font = "bold 14px Arial";
+                const textWidth = overlayCtx.measureText(label).width + 14;
+                overlayCtx.fillStyle = "rgba(34, 197, 94, 0.95)";
+                overlayCtx.fillRect(dx, Math.max(0, dy - 28), textWidth, 24);
+
+                // Label text
+                overlayCtx.fillStyle = "#08110d";
+                //overlayCtx.fillText(label, dx + 7, Math.max(16, dy - 11));
+
+                // Small clickable hint
+                overlayCtx.fillStyle = "rgba(255,255,255,0.9)";
+                overlayCtx.font = "12px Arial";
+                overlayCtx.fillText(`#${index + 1}`, dx + dw - 22, dy + 18);
+            });
+        }
+
+        window.addEventListener("resize", resizeOverlayCanvas);
+        video.addEventListener("loadedmetadata", resizeOverlayCanvas);
+
+        function showBrowserNavHint() {
+            if (!browserNavHint) return;
+            browserNavHint.classList.add('show');
+            browserNavHint.classList.remove('hidden');
+        }
+
+        function hideBrowserNavHint() {
+            if (!browserNavHint) return;
+            browserNavHint.classList.remove('show');
+            browserNavHint.classList.add('hidden');
+        }
+
+        function showSelectionScreen() {
+            if (selectionScreen) selectionScreen.classList.remove('hidden');
+            if (videoContainer) videoContainer.classList.add('hidden');
+            if (productPanel) productPanel.classList.remove('show');
+            if (video) video.pause();
+            hideBrowserNavHint();
+            selectionBadge.textContent = "Waiting for selection";
+        }
+
+        function hideSelectionScreen() {
+            if (selectionScreen) selectionScreen.classList.add('hidden');
+            if (videoContainer) videoContainer.classList.remove('hidden');
+        }
+
+        function switchVideo(filename, label = "") {
+            if (!filename) return;
+
+            clearTimeout(detectionTimeout);
+            wasPlaying = false;
+
+            video.pause();
+            video.src = `/static/${encodeURIComponent(filename)}`;
+            video.load();
+
+            hideSelectionScreen();
+            videoContainer.classList.remove("shrink");
+            productPanel.classList.remove("show");
+            selectionBadge.textContent = "Waiting for selection";
+            overlayCanvas.style.pointerEvents = "none";
+            lastDetectionContext = null;
+
+            clearOverlay();
+            setEmptyState();
+            showBrowserNavHint();
+            if (label) {
+                document.title = `Pause & Shop — ${label}`;
+            }
+        }
+
+        if (dismissNavHint) {
+            dismissNavHint.addEventListener('click', () => {
+                hideBrowserNavHint();
+            });
+        }
+
+        if (videoCardGrid) {
+            videoCardGrid.addEventListener('click', (event) => {
+                const card = event.target.closest('.video-card');
+                if (!card || !card.dataset.video) return;
+                const filename = card.dataset.video;
+                const label = card.dataset.label || card.querySelector('.video-card-title')?.textContent.trim() || filename;
+                history.pushState({ video: filename }, '', `?video=${encodeURIComponent(filename)}`);
+                switchVideo(filename, label);
+            });
+        }
+
+        video.addEventListener("play", () => {
+            clearTimeout(detectionTimeout);
+            wasPlaying = true;
+
+            videoContainer.classList.remove("shrink");
+            productPanel.classList.remove("show");
+            selectionBadge.textContent = "Waiting for selection";
+            overlayCanvas.style.pointerEvents = "none";
+
+            clearOverlay();
+            setEmptyState();
+            lastDetectionContext = null;
+        });
+        video.addEventListener("seeking", async () => {
+            clearTimeout(detectionTimeout);
+                });
+
+        video.addEventListener("pause", () => {
+            
+            if (!wasPlaying) return;
+            wasPlaying = false;
+
+            videoContainer.classList.add("shrink");
+            productPanel.classList.add("show");
+            selectionBadge.textContent = "Analyzing with Gemini...";
+            setLoadingState("Running Gemini visual search...");
+
+            clearOverlay();
+            clearTimeout(detectionTimeout);
+            detectionTimeout = setTimeout(async () => {
+
+            // Dynamically set canvas size to match video dimensions
+            if (video.videoWidth && video.videoHeight) {
+                captureCanvas.width = video.videoWidth;
+                captureCanvas.height = video.videoHeight;
+                console.log(`Canvas set to ${captureCanvas.width}x${captureCanvas.height} (video: ${video.videoWidth}x${video.videoHeight})`);
+            } else {
+                console.warn("Video dimensions unavailable, using fallback");
+                captureCanvas.width = 640;
+                captureCanvas.height = 360;
+            }
+
+            const baseTime = video.currentTime;
+            const frames = [];
+
+            for (let offset of OFFSETS) {
+                const t = Math.max(0, baseTime + offset);
+                await seek(video, t);
+
+                captureCtx.drawImage(video, 0, 0, captureCanvas.width, captureCanvas.height);
+                const frameData = captureCanvas.toDataURL('image/png');
+                frames.push(frameData);
+                console.log(`Captured frame at ${t}s, data length: ${frameData.length}`);
+            }
+
+            await seek(video, baseTime);
+
+            console.log(`Sending ${frames.length} frames to detection endpoint...`);
+            fetch('/pause-event', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ frames })
+            })
+            .then(async res => {
+                const payload = await res.json();
+                if (!res.ok) {
+                    throw new Error(payload.error || `Detection request failed (${res.status})`);
+                }
+                return payload;
+            })
+            .then(data => {
+                console.log("Detection response:", data);
+                showDetectedObjects(data);
+                // We intentionally do not show bounding boxes on the video.
+                overlayCanvas.style.pointerEvents = "none";
+            })
+            .catch(err => {
+                console.error("Pause detection error:", err);
+                panelBody.innerHTML = `
+                    <div class="empty-state">
+                        <div>
+                            <strong>Could not detect objects</strong>
+                            ${escapeHtml(err.message || "Please try pausing again.")}
+                        </div>
+                    </div>
+                `;
+                selectionBadge.textContent = "Detection failed";
+            });
+            }, 2000);
+        });
+
+        function showDetectedObjects(data) {
+            console.log("Pause event data:", data);
+
+            // Update frame dimensions from canvas used for capture
+            SOURCE_FRAME_WIDTH = captureCanvas.width;
+            SOURCE_FRAME_HEIGHT = captureCanvas.height;
+            console.log(`Updated source frame dimensions: ${SOURCE_FRAME_WIDTH}x${SOURCE_FRAME_HEIGHT}`);
+
+            let bestFrame = null;
+            let maxObjects = 0;
+
+            data.forEach(frame => {
+                if (frame.objects && frame.objects.length > maxObjects) {
+                    bestFrame = frame;
+                    maxObjects = frame.objects.length;
+                }
+            });
+
+            if (!bestFrame || !bestFrame.objects || bestFrame.objects.length === 0) {
+                clearOverlay();
+                overlayCanvas.style.pointerEvents = "none";
+                selectionBadge.textContent = "No products found";
+                panelBody.innerHTML = `
+                    <div class="empty-state">
+                        <div>
+                            <strong>No products detected</strong>
+                            Try pausing at a clearer frame where the product is more visible.
+                        </div>
+                    </div>
+                `;
+                return;
+            }
+
+            const categoryMap = {};
+            bestFrame.objects.forEach(obj => {
+                const category = (obj.category || "product").trim().toLowerCase();
+                if (!categoryMap[category]) {
+                    categoryMap[category] = [];
+                }
+
+                const productName = (obj.product_name || obj.label || "product").trim().toLowerCase();
+                const alreadyAdded = categoryMap[category].some(item => item.product_name === productName);
+                if (!alreadyAdded) {
+                    categoryMap[category].push({
+                        product_name: productName,
+                        box: obj.box,
+                        frame_index: obj.frame_index,
+                        image: bestFrame.image,
+                    });
+                }
+            });
+
+            const categories = Object.keys(categoryMap);
+            selectionBadge.textContent = `${categories.length} category(s) found`;
+            lastDetectionContext = { categoryMap, frameImage: bestFrame.image };
+
+            if (!categories.length) {
+                setEmptyState();
+                return;
+            }
+
+            panelBody.innerHTML = `
+                <div style="margin-bottom:12px;">
+                    <div style="font-size:13px; color:var(--accent); margin-bottom:6px;">Gemini visual search</div>
+                    <div style="font-size:22px; font-weight:700;">Select a category to explore</div>
+                </div>
+                <div id="categoriesContainer">
+                    ${categories.map(cat => `
+                        <div class="category">
+                            <button class="category-header" data-category="${escapeHtml(cat)}">
+                                ${escapeHtml(formatCategoryLabel(cat))}
+                                <span style="color:#94a3b8; font-weight:600;">(${categoryMap[cat].length})</span>
+                            </button>
+                            <div class="category-body">
+                                <div class="empty-state" style="border:none; background:transparent;">
+                                    Click to load ${escapeHtml(formatCategoryLabel(cat))} products
+                                </div>
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+
+            document.querySelectorAll('.category-header').forEach((btn) => {
+                btn.addEventListener('click', async () => {
+                    const category = btn.dataset.category;
+                    const catEl = btn.nextElementSibling;
+                    const isOpen = catEl.classList.contains('open');
+
+                    if (isOpen) {
+                        catEl.style.maxHeight = 0;
+                        catEl.classList.remove('open');
+                        return;
+                    }
+
+                    document.querySelectorAll('.category-body.open').forEach(el => {
+                        el.style.maxHeight = 0;
+                        el.classList.remove('open');
+                    });
+
+                    catEl.classList.add('open');
+                    catEl.innerHTML = `<div class="loading-state"><div><strong>Loading ${escapeHtml(formatCategoryLabel(category))} products</strong></div></div>`;
+
+                    const products = (lastDetectionContext?.categoryMap?.[category] || []).map(item => ({
+                        name: item.product_name,
+                        box: item.box,
+                        image: item.image || lastDetectionContext?.frameImage,
+                    }));
+
+                    fetch('/search-category', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ category, products }),
+                    })
+                    .then(r => r.json())
+                    .then(productCards => {
+                        renderProductCards(catEl, productCards);
+                        requestAnimationFrame(() => {
+                            catEl.style.maxHeight = catEl.scrollHeight + 'px';
+                        });
+                    })
+                    .catch(err => {
+                        console.error('Category search error', err);
+                        catEl.innerHTML = `<div class="empty-state"><div><strong>Could not fetch products</strong></div></div>`;
+                        catEl.style.maxHeight = catEl.scrollHeight + 'px';
+                    });
+                });
+            });
+        }
+
+        function formatCategoryLabel(category) {
+            return String(category || "product")
+                .split(/\s+/)
+                .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+                .join(" ");
+        }
+
+        // We no longer use clickable overlay boxes. Keep overlay inert.
+        overlayCanvas.addEventListener("click", (e) => { e.stopPropagation(); e.preventDefault(); return false; });
+
+        function showProducts(products, selectedObject) {
+            if (!products || products.length === 0) {
+                panelBody.innerHTML = `
+                    <div class="empty-state">
+                        <div>
+                            <strong>No products found</strong>
+                            No shopping matches were returned for <b>${selectedObject.label || "this item"}</b>.
+                        </div>
+                    </div>
+                `;
+                return;
+            }
+
+            const label = selectedObject.label || "Selected object";
+
+            panelBody.innerHTML = `
+                <div style="margin-bottom:16px;">
+                    <div style="font-size:13px; color:var(--accent); margin-bottom:6px;">Showing results for</div>
+                    <div style="font-size:22px; font-weight:700;">${label}</div>
+                </div>
+                <div class="products-grid">
+                    ${products.map(p => `
+                        <div class="product">
+                            <img src="${p.image}" alt="${escapeHtml(p.name || 'Product')}">
+                            <h3>${escapeHtml(p.name || 'Unnamed product')}</h3>
+                            <div class="product-meta">${escapeHtml(p.platform || 'Shopping link')}</div>
+                            <a class="buy-btn" href="${p.link}" target="_blank" rel="noopener noreferrer">Buy Now</a>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        }
+
+        function renderProductCards(container, products) {
+            if (!products || products.length === 0) {
+                container.innerHTML = `<div class="empty-state"><div><strong>No products found</strong></div></div>`;
+                return;
+            }
+
+            // Each product contains a `platforms` array with {site, link, price}
+            container.innerHTML = `
+                <div class="products-grid">
+                    ${products.map(p => `
+                        <div class="product">
+                            <img src="${p.image}" alt="${escapeHtml(p.name || 'Product')}">
+                            <div style="flex:1">
+                                <h3>${escapeHtml(p.name || 'Unnamed product')}</h3>
+                                <div class="product-meta">Available on</div>
+                                <div class="platform-links">
+                                    ${(() => {
+                                        // sort platforms by price ascending
+                                        const plats = (p.platforms || []).slice().sort((a,b)=>a.price - b.price);
+                                        return plats.map(pl => `
+                                            <a class="platform-icon" href="${pl.link}" target="_blank" rel="noopener noreferrer" title="${pl.site}">
+                                                ${getPlatformLogo(pl.site)}
+                                            </a>
+                                        `).join('');
+                                    })()}
+                                </div>
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        }
+
+        function getPlatformLogo(site) {
+            if (!site) return '';
+            const key = site.toLowerCase();
+            const src = PLATFORM_LOGOS[key] || `/static/icons/${encodeURIComponent(key)}.svg`;
+            const label = key.charAt(0).toUpperCase() + key.slice(1);
+            return `<img src="${src}" alt="${label}" title="${label}">`;
+        }
+
+        // Theme handling: read/write preference and toggle
+        function initTheme() {
+            const stored = localStorage.getItem('theme');
+            const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+            const theme = stored || (prefersDark ? 'dark' : 'light');
+            document.documentElement.setAttribute('data-theme', theme);
+            updateThemeButton(theme);
+        }
+
+        function toggleTheme() {
+            const current = document.documentElement.getAttribute('data-theme') || 'light';
+            const next = current === 'light' ? 'dark' : 'light';
+            document.documentElement.setAttribute('data-theme', next);
+            localStorage.setItem('theme', next);
+            updateThemeButton(next);
+        }
+
+        function updateThemeButton(theme) {
+            const btn = document.getElementById('themeToggle');
+            if (!btn) return;
+            btn.textContent = theme === 'light' ? '🌞' : '🌙';
+        }
+
+        function getSelectedVideoFromUrl() {
+            const params = new URLSearchParams(window.location.search);
+            return params.get('video');
+        }
+
+        function loadDefaultOrUrlVideo() {
+            const videoFromUrl = getSelectedVideoFromUrl();
+            if (videoFromUrl) {
+                const selectedCard = videoCardGrid?.querySelector(`[data-video="${CSS.escape(videoFromUrl)}"]`);
+                const label = selectedCard?.dataset.label || selectedCard?.querySelector('.video-card-title')?.textContent.trim() || videoFromUrl;
+                switchVideo(videoFromUrl, label);
+            } else {
+                showSelectionScreen();
+            }
+        }
+
+        window.addEventListener('popstate', () => {
+            const videoFromUrl = getSelectedVideoFromUrl();
+            if (videoFromUrl) {
+                const selectedCard = videoCardGrid?.querySelector(`[data-video="${CSS.escape(videoFromUrl)}"]`);
+                const label = selectedCard?.dataset.label || selectedCard?.querySelector('.video-card-title')?.textContent.trim() || videoFromUrl;
+                switchVideo(videoFromUrl, label);
+            } else {
+                showSelectionScreen();
+            }
+        });
+
+        document.addEventListener('DOMContentLoaded', () => {
+            initTheme();
+            const tbtn = document.getElementById('themeToggle');
+            if (tbtn) tbtn.addEventListener('click', toggleTheme);
+            loadDefaultOrUrlVideo();
+        });
+
+        function seek(video, time) {
+            return new Promise(resolve => {
+                if (Math.abs(video.currentTime - time) < 0.01) {
+                    resolve();
+                    return;
+                }
+                const handler = () => {
+                    video.removeEventListener('seeked', handler);
+                    resolve();
+                };
+                video.addEventListener('seeked', handler);
+                video.currentTime = time;
+            });
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replaceAll("&", "&amp;")
+                .replaceAll("<", "&lt;")
+                .replaceAll(">", "&gt;")
+                .replaceAll('"', "&quot;")
+                .replaceAll("'", "&#039;");
+        }
+    </script>
+</body>
+</html>
